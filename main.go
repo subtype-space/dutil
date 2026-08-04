@@ -61,13 +61,18 @@ func main() {
 	}
 }
 
-func build(file string) {
-	requireComposePlugin()
+// composeArgs builds the shared `docker compose [-f file]` prefix.
+func composeArgs(file string) []string {
 	args := []string{"compose"}
 	if file != "" {
 		args = append(args, "-f", file)
 	}
-	run("docker", append(args, "build")...)
+	return args
+}
+
+func build(file string) {
+	requireComposePlugin()
+	run("docker", append(composeArgs(file), "build")...)
 }
 
 func log(container string) {
@@ -82,36 +87,41 @@ func network() {
 	run("docker", "network", "ls")
 }
 
-func prune(pruneType string) {
+// pruneArgs maps a prune type to its `docker ... prune` args. ok is false
+// for an unrecognized pruneType.
+func pruneArgs(pruneType string) (args []string, ok bool) {
 	switch pruneType {
 	case "containers":
-		run("docker", "container", "prune", "-f")
+		return []string{"container", "prune", "-f"}, true
 	case "images":
-		run("docker", "image", "prune", "-f")
+		return []string{"image", "prune", "-f"}, true
 	case "volumes":
-		run("docker", "volume", "prune", "-f")
+		return []string{"volume", "prune", "-f"}, true
 	case "all":
-		run("docker", "system", "prune", "-a")
+		// -f left out deliberately to allow user confirmation
+		return []string{"system", "prune", "-a"}, true
 	default:
-		fmt.Fprintf(os.Stderr, "unknown prune type: %s\n", pruneType)
+		return nil, false
 	}
+}
+
+func prune(pruneType string) {
+	args, ok := pruneArgs(pruneType)
+	if !ok {
+		fmt.Fprintf(os.Stderr, "unknown prune type: %s\n", pruneType)
+		return
+	}
+	run("docker", args...)
 }
 
 func pull(file string) {
 	requireComposePlugin()
-	args := []string{"compose"}
-	if file != "" {
-		args = append(args, "-f", file)
-	}
-	run("docker", append(args, "pull")...)
+	run("docker", append(composeArgs(file), "pull")...)
 }
 
 func rebuild(file string) {
 	requireComposePlugin()
-	args := []string{"compose"}
-	if file != "" {
-		args = append(args, "-f", file)
-	}
+	args := composeArgs(file)
 	run("docker", append(args, "build")...)
 	run("docker", append(args, "down")...)
 	run("docker", append(args, "up", "-d")...)
@@ -119,20 +129,14 @@ func rebuild(file string) {
 
 func reload(file string) {
 	requireComposePlugin()
-	args := []string{"compose"}
-	if file != "" {
-		args = append(args, "-f", file)
-	}
+	args := composeArgs(file)
 	run("docker", append(args, "down")...)
 	run("docker", append(args, "up", "-d")...)
 }
 
 func runCompose(file, subcmd string) {
 	requireComposePlugin()
-	args := []string{"compose"}
-	if file != "" {
-		args = append(args, "-f", file)
-	}
+	args := composeArgs(file)
 	if subcmd == "upd" {
 		run("docker", append(args, "up", "-d")...)
 	} else {
@@ -140,12 +144,22 @@ func runCompose(file, subcmd string) {
 	}
 }
 
-func runPS(filter string) {
+// psArgs builds the args for `docker ps -a`, optionally filtered by name.
+func psArgs(filter string) []string {
 	args := []string{"ps", "-a"}
 	if filter != "" {
 		args = append(args, "-f", "name="+filter)
 	}
-	run("docker", args...)
+	return args
+}
+
+func runPS(filter string) {
+	run("docker", psArgs(filter)...)
+}
+
+// commandArgs builds the args for a detached `docker exec` in container.
+func commandArgs(container string, cmd []string) []string {
+	return append([]string{"exec", "-d", container}, cmd...)
 }
 
 func command(container string, cmd ...string) {
@@ -153,8 +167,7 @@ func command(container string, cmd ...string) {
 		fmt.Fprintf(os.Stderr, "no container name\n")
 		return
 	}
-	args := append([]string{"exec", "-d", container}, cmd...)
-	run("docker", args...)
+	run("docker", commandArgs(container, cmd)...)
 }
 
 func shell(container string) {
@@ -180,10 +193,7 @@ func shell(container string) {
 
 func upgrade(file string) {
 	requireComposePlugin()
-	args := []string{"compose"}
-	if file != "" {
-		args = append(args, "-f", file)
-	}
+	args := composeArgs(file)
 	run("docker", append(args, "pull")...)
 	run("docker", append(args, "down")...)
 	run("docker", append(args, "up", "-d")...)
@@ -220,11 +230,13 @@ func usage() {
 	fmt.Print(`usage: dutil <command> [file|container]
 
 commands:
+  build [file]      			docker compose build
   cmd|command <name> [args]		run a command in a container (detached)
   down [file]       			docker compose down
   log|logs <name>   			follow logs for a container
   net|network       			list docker networks
   ps [name]         			list containers, optionally filtered by name
+  prune <type>      			docker prune; type is containers, images, volumes, or all
   pull [file]       			docker compose pull
   rebuild [file]    			docker compose build, down, up -d
   reload [file]     			docker compose down, up -d
@@ -232,5 +244,6 @@ commands:
   up [file]         			docker compose up (attached)
   upd [file]        			docker compose up -d (detached)
   upgrade [file]    			pull, down, up -d
+  version           			print the dutil version
 `)
 }
