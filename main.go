@@ -27,7 +27,7 @@ func main() {
 		fmt.Println(Version)
 		return
 	case "build":
-
+		build(arg)
 	case "cmd", "command":
 		command(arg, os.Args[3:]...)
 	case "down":
