@@ -26,6 +26,8 @@ func main() {
 	case "-v", "--version", "version":
 		fmt.Println(Version)
 		return
+	case "build":
+
 	case "cmd", "command":
 		command(arg, os.Args[3:]...)
 	case "down":
@@ -36,6 +38,8 @@ func main() {
 		network()
 	case "ps", "psg":
 		runPS(arg)
+	case "prune":
+		prune(arg)
 	case "pull":
 		pull(arg)
 	case "rebuild":
@@ -57,6 +61,15 @@ func main() {
 	}
 }
 
+func build(file string) {
+	requireComposePlugin()
+	args := []string{"compose"}
+	if file != "" {
+		args = append(args, "-f", file)
+	}
+	run("docker", append(args, "build")...)
+}
+
 func log(container string) {
 	if container == "" {
 		fmt.Fprintf(os.Stderr, "no container name\n")
@@ -67,6 +80,21 @@ func log(container string) {
 
 func network() {
 	run("docker", "network", "ls")
+}
+
+func prune(pruneType string) {
+	switch pruneType {
+	case "containers":
+		run("docker", "container", "prune", "-f")
+	case "images":
+		run("docker", "image", "prune", "-f")
+	case "volumes":
+		run("docker", "volume", "prune", "-f")
+	case "all":
+		run("docker", "system", "prune", "-a")
+	default:
+		fmt.Fprintf(os.Stderr, "unknown prune type: %s\n", pruneType)
+	}
 }
 
 func pull(file string) {
