@@ -82,4 +82,4 @@ complete -F _dutil dutil
 EOF
 
 echo "dutil installed! Run it with: $BIN_NAME"
-echo "thanks for using my utility!
+echo "thanks for using my utility!"

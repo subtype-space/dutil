@@ -1,6 +1,6 @@
 # dutil
 
-A small CLI that wraps common Docker and Docker Compose commands. Less typing, same result.
+A small CLI that wraps common Docker and Docker Compose commands. I got tired of smashing `docker compose....` and whatnot, so...here we go.
 
 ## Installation
 
