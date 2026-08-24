@@ -8,16 +8,17 @@
 
 function usage() {
   echo "usage: dutil [COMMAND] [container name|compose file]"
-  echo -e "  down\n\t\t Stops a stack"
-  echo -e "  log\n\t\t Connects to container and follows container logs"
+  echo -e "  down [file] [flags]\n\t\t Stops a stack"
+  echo -e "  inspect <name> <key>\n\t\t Shorthand docker inspect lookup; key is ports, volumes, env, ip, image, or status"
+  echo -e "  log [flags]\n\t\t Connects to container and follows container logs. Supports -t, --since, and other docker logs flags"
   echo -e "  net|network|networks\n\t\t Returns the list of docker networks"
   echo -e "  ps|psg\n\t\t If given a container name, perform a search for it. psg performs a grep instead against docker ps -a"
-  echo -e "  pull\n\t\t Performs a docker compose pull"
+  echo -e "  pull [file] [flags]\n\t\t Performs a docker compose pull"
   echo -e "  rebuild\n\t\t Performs a docker compose build, down, then up, detached"
   echo -e "  reload\n\t\t Performs a docker compose down and up, detached. Specify the file name to use a specific compose file."
   echo -e "  shell\n\t\t Runs docker exec -it against a given container name and opens a bash shell (as fallback, use /bin/sh)."
-  echo -e "  up\n\t\t Starts a stack, attached"
-  echo -e "  upd\n\t\tStarts a stack, detached"
+  echo -e "  up [file] [flags]\n\t\t Starts a stack, attached"
+  echo -e "  upd [file] [flags]\n\t\tStarts a stack, detached"
   echo -e "  upgrade\n\t\t Stops a given stack, performs a pull, then starts it."
   exit 2
 }
@@ -42,6 +43,7 @@ function dutil() {
 
   cmd="${1:-}"
   arg="${2:-}"          # container name OR compose file depending on command
+  local -a extra=("${@:3}")
 
   # Build compose args once
   local -a compose_args=()
@@ -50,22 +52,22 @@ function dutil() {
   case "$cmd" in
     down)
       [[ -n "$arg" ]] && ok "Using $arg as compose context"
-      docker compose "${compose_args[@]}" down
+      docker compose "${compose_args[@]}" down "${extra[@]}"
       ;;
 
     up)
       [[ -n "$arg" ]] && ok "Using $arg as compose context"
-      docker compose "${compose_args[@]}" up
+      docker compose "${compose_args[@]}" up "${extra[@]}"
       ;;
 
     upd)
       [[ -n "$arg" ]] && ok "Using $arg as compose context"
-      docker compose "${compose_args[@]}" up -d
+      docker compose "${compose_args[@]}" up -d "${extra[@]}"
       ;;
 
     pull)
       [[ -n "$arg" ]] && ok "Using $arg as compose context"
-      docker compose "${compose_args[@]}" pull
+      docker compose "${compose_args[@]}" pull "${extra[@]}"
       ;;
 
     reload)
@@ -90,7 +92,38 @@ function dutil() {
 
     log|logs)
       [[ -n "$arg" ]] || { error "No container specified"; return 1; }
-      docker logs -f "$arg"
+      docker logs -f "${extra[@]}" "$arg"
+      ;;
+
+    inspect)
+      [[ -n "$arg" ]] || { error "No container specified"; return 1; }
+      key="${extra[0]:-}"
+      case "$key" in
+        ports)
+          format='{{range $p, $c := .NetworkSettings.Ports}}{{$p}} -> {{if $c}}{{(index $c 0).HostIp}}:{{(index $c 0).HostPort}}{{else}}(none){{end}}{{"\n"}}{{end}}'
+          ;;
+        volumes|mounts)
+          format='{{range .Mounts}}{{.Source}} -> {{.Destination}}{{"\n"}}{{end}}'
+          ;;
+        env)
+          format='{{range .Config.Env}}{{.}}{{"\n"}}{{end}}'
+          ;;
+        ip)
+          format='{{.NetworkSettings.IPAddress}}'
+          ;;
+        image)
+          format='{{.Config.Image}}'
+          ;;
+        status|state)
+          format='{{.State.Status}}'
+          ;;
+        *)
+          error "Unknown inspect key: $key"
+          error "Available quick keys: ports|volumes|mounts|env|ip|image|status|state"
+          return 1
+          ;;
+      esac
+      docker inspect --format "$format" "$arg"
       ;;
 
     net|network|networks)

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 )
 
+// gets set by the CI process, otherwise defaults to 'dev'
 var (
 	Version = "dev"
 )
@@ -27,13 +28,19 @@ func main() {
 		fmt.Println(Version)
 		return
 	case "build":
-		build(arg)
+		build(arg, os.Args[3:]...)
 	case "cmd", "command":
 		command(arg, os.Args[3:]...)
 	case "down":
-		runCompose(arg, "down")
+		runCompose(arg, "down", os.Args[3:]...)
 	case "log", "logs":
-		log(arg)
+		log(arg, os.Args[3:]...)
+	case "inspect":
+		key := ""
+		if len(os.Args) > 3 {
+			key = os.Args[3]
+		}
+		inspect(arg, key)
 	case "net", "network", "networks":
 		network()
 	case "ps", "psg":
@@ -41,7 +48,7 @@ func main() {
 	case "prune":
 		prune(arg)
 	case "pull":
-		pull(arg)
+		pull(arg, os.Args[3:]...)
 	case "rebuild":
 		rebuild(arg)
 	case "reload":
@@ -49,9 +56,9 @@ func main() {
 	case "shell", "sh", "bash":
 		shell(arg)
 	case "up":
-		runCompose(arg, "up")
+		runCompose(arg, "up", os.Args[3:]...)
 	case "upd":
-		runCompose(arg, "upd")
+		runCompose(arg, "upd", os.Args[3:]...)
 	case "upgrade":
 		upgrade(arg)
 	default:
@@ -61,6 +68,7 @@ func main() {
 	}
 }
 
+// ==================================================================
 // composeArgs builds the shared `docker compose [-f file]` prefix.
 func composeArgs(file string) []string {
 	args := []string{"compose"}
@@ -70,17 +78,84 @@ func composeArgs(file string) []string {
 	return args
 }
 
-func build(file string) {
-	requireComposePlugin()
-	run("docker", append(composeArgs(file), "build")...)
+// requireComposePlugin exits gracefully if the docker compose v2 plugin
+// isn't installed, since these commands don't support the legacy
+// docker-compose v1 binary.
+func requireComposePlugin() {
+	if err := exec.Command("docker", "compose", "version").Run(); err != nil {
+		fmt.Fprintf(os.Stderr, "docker compose (v2 plugin) not found; install it to use this command\n")
+		os.Exit(1)
+	}
 }
 
-func log(container string) {
+// generic run function to execute docker commands to CLI
+func run(name string, args ...string) {
+	cmd := exec.Command(name, args...)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Stdin = os.Stdin
+
+	if err := cmd.Run(); err != nil {
+		if exitErr, ok := err.(*exec.ExitError); ok {
+			os.Exit(exitErr.ExitCode())
+		}
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+//============================================================
+
+func build(file string, extra ...string) {
+	requireComposePlugin()
+	args := append(composeArgs(file), "build")
+	args = append(args, extra...)
+	run("docker", args...)
+}
+
+// inspectFormat maps a shorthand inspect key to a `docker inspect --format`
+// Go template. ok is false for an unrecognized key.
+func inspectFormat(key string) (format string, ok bool) {
+	switch key {
+	case "ports":
+		return `{{range $p, $c := .NetworkSettings.Ports}}{{$p}} -> {{if $c}}{{(index $c 0).HostIp}}:{{(index $c 0).HostPort}}{{else}}(none){{end}}{{"\n"}}{{end}}`, true
+	case "volumes", "mounts":
+		return `{{range .Mounts}}{{.Source}} -> {{.Destination}}{{"\n"}}{{end}}`, true
+	case "env":
+		return `{{range .Config.Env}}{{.}}{{"\n"}}{{end}}`, true
+	case "ip":
+		return `{{.NetworkSettings.IPAddress}}`, true
+	case "image":
+		return `{{.Config.Image}}`, true
+	case "status", "state":
+		return `{{.State.Status}}`, true
+	default:
+		return "", false
+	}
+}
+
+func inspect(container, key string) {
 	if container == "" {
 		fmt.Fprintf(os.Stderr, "no container name\n")
 		return
 	}
-	run("docker", "logs", "-f", container)
+	format, ok := inspectFormat(key)
+	if !ok {
+		fmt.Fprintf(os.Stderr, "unknown inspect key: %s\n", key)
+		fmt.Fprintf(os.Stderr, "available inspection keys: ports|volumes|mounts|env|ip|image|status|state")
+		return
+	}
+	run("docker", "inspect", "--format", format, container)
+}
+
+func log(container string, extra ...string) {
+	if container == "" {
+		fmt.Fprintf(os.Stderr, "no container name\n")
+		return
+	}
+	args := append([]string{"logs", "-f"}, extra...)
+	args = append(args, container)
+	run("docker", args...)
 }
 
 func network() {
@@ -114,9 +189,11 @@ func prune(pruneType string) {
 	run("docker", args...)
 }
 
-func pull(file string) {
+func pull(file string, extra ...string) {
 	requireComposePlugin()
-	run("docker", append(composeArgs(file), "pull")...)
+	args := append(composeArgs(file), "pull")
+	args = append(args, extra...)
+	run("docker", args...)
 }
 
 func rebuild(file string) {
@@ -134,14 +211,16 @@ func reload(file string) {
 	run("docker", append(args, "up", "-d")...)
 }
 
-func runCompose(file, subcmd string) {
+func runCompose(file, subcmd string, extra ...string) {
 	requireComposePlugin()
 	args := composeArgs(file)
 	if subcmd == "upd" {
-		run("docker", append(args, "up", "-d")...)
+		args = append(args, "up", "-d")
 	} else {
-		run("docker", append(args, subcmd)...)
+		args = append(args, subcmd)
 	}
+	args = append(args, extra...)
+	run("docker", args...)
 }
 
 // psArgs builds the args for `docker ps -a`, optionally filtered by name.
@@ -199,51 +278,25 @@ func upgrade(file string) {
 	run("docker", append(args, "up", "-d")...)
 }
 
-// requireComposePlugin exits gracefully if the docker compose v2 plugin
-// isn't installed, since these commands don't support the legacy
-// docker-compose v1 binary.
-func requireComposePlugin() {
-	if err := exec.Command("docker", "compose", "version").Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "docker compose (v2 plugin) not found; install it to use this command\n")
-		os.Exit(1)
-	}
-}
-
-// run executes a command, wiring its stdout/stderr directly to the terminal
-// and exits with the same code if it fails
-func run(name string, args ...string) {
-	cmd := exec.Command(name, args...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	cmd.Stdin = os.Stdin
-
-	if err := cmd.Run(); err != nil {
-		if exitErr, ok := err.(*exec.ExitError); ok {
-			os.Exit(exitErr.ExitCode())
-		}
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
-	}
-}
-
 func usage() {
 	fmt.Print(`usage: dutil <command> [file|container]
 
 commands:
-  build [file]      			docker compose build
+  build [optional:file] [flags]	docker compose build. Supports flags such as --no-cache
   cmd|command <name> [args]		run a command in a container (detached)
-  down [file]       			docker compose down
-  log|logs <name>   			follow logs for a container
+  down [optional:file] [flags]	docker compose down
+  inspect <name> <key>			shorthand docker inspect lookup; keys are: ports, volumes, env, ip, image, or status
+  log|logs <name>   			follow logs for a container. Supports -t, --since, and parameters used in 'docker logs'
   net|network       			list docker networks
   ps [name]         			list containers, optionally filtered by name
   prune <type>      			docker prune; type is containers, images, volumes, or all
-  pull [file]       			docker compose pull
-  rebuild [file]    			docker compose build, down, up -d
-  reload [file]     			docker compose down, up -d
+  pull [optional:file] [flags]	docker compose pull
+  rebuild [optional:file]    	docker compose build, down, up -d
+  reload [optional:file]     	docker compose down, up -d
   shell <name>      			open a shell in a container (/bin/bash with /bin/sh fallback)
-  up [file]         			docker compose up (attached)
-  upd [file]        			docker compose up -d (detached)
-  upgrade [file]    			pull, down, up -d
+  up [optional:file] [flags]  	docker compose up (attached)
+  upd [optional:file] [flags] 	docker compose up -d (detached)
+  upgrade [optional:file]    	pull, down, up -d
   version           			print the dutil version
 `)
 }

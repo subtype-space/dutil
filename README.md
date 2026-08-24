@@ -14,19 +14,26 @@ Detects your OS and architecture and installs the appropriate binary to `/usr/lo
 
 | Command | Description |
 |---|---|
-| `down [file]` | `docker compose down` |
-| `log\|logs <name>` | Follow logs for a container |
+| `build [file] [flags]` | `docker compose build` |
+| `cmd\|command <name> [args]` | Run a command in a container (detached) |
+| `down [file] [flags]` | `docker compose down` |
+| `inspect <name> <key>` | Shorthand `docker inspect` lookup; key is `ports`, `volumes`, `env`, `ip`, `image`, or `status` |
+| `log\|logs <name> [flags]` | Follow logs for a container. Supports `-t`, `--since`, and other `docker logs` flags |
 | `net\|network` | List Docker networks |
 | `ps [name]` | List containers, optionally filtered by name |
-| `pull [file]` | `docker compose pull` |
+| `prune <type>` | `docker prune`; type is `containers`, `images`, `volumes`, or `all` |
+| `pull [file] [flags]` | `docker compose pull` |
 | `rebuild [file]` | Build, down, up -d |
 | `reload [file]` | Down, up -d |
 | `shell <name>` | Open a shell in a container (`/bin/bash` with `/bin/sh` fallback) |
-| `up [file]` | `docker compose up` (attached) |
-| `upd [file]` | `docker compose up -d` (detached) |
+| `up [file] [flags]` | `docker compose up` (attached) |
+| `upd [file] [flags]` | `docker compose up -d` (detached) |
 | `upgrade [file]` | Pull, down, up -d |
+| `version` | Print the dutil version |
 
 `[file]` is an optional path to a compose file. If omitted, Docker Compose uses its default discovery.
+
+`[flags]` passes flags to the base docker command. e.g. `dutil log mycontainer -t` would be the equivalent of `docker logs -t mycontainer`, `dutil build myfile.yml --nocache`, and so on. You MUST prepend `[file]` after the dutil subcommand, and before any flags.
 
 ## Versions
 

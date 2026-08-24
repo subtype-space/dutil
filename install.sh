@@ -48,7 +48,7 @@ _dutil() {
   local cur
   cur="${COMP_WORDS[COMP_CWORD]}"
 
-  local cmds="down log logs net network networks ps pull rebuild reload shell up upd upgrade"
+  local cmds="build cmd command down inspect log logs net network networks prune ps psg pull rebuild reload shell up upd upgrade version"
 
   if [[ $COMP_CWORD -eq 1 ]]; then
     COMPREPLY=( $(compgen -W "$cmds" -- "$cur") )
@@ -56,14 +56,24 @@ _dutil() {
   fi
 
   case "${COMP_WORDS[1]}" in
-    log|logs|cmd|command|shell|ps)
-      COMPREPLY=( $(compgen -W "$(docker ps -a --format '{{.Names}}' 2>/dev/null)" -- "$cur") )
+    log|logs|cmd|command|shell|ps|psg|inspect)
+      # Autocomplete available container names
+      if [[ $COMP_CWORD -eq 2 ]]; then
+        COMPREPLY=( $(compgen -W "$(docker ps -a --format '{{.Names}}' 2>/dev/null)" -- "$cur") )
+      # autocomplete available keys for inspect
+      elif [[ "${COMP_WORDS[1]}" == "inspect" && $COMP_CWORD -eq 3 ]]; then
+        COMPREPLY=( $(compgen -W "ports volumes mounts env ip image status state" -- "$cur") )
+      fi
       ;;
-    down|up|upd|pull|rebuild|reload|upgrade)
+    # globobobobb any possible .yml file to show back to the user
+    build|down|up|upd|pull|rebuild|reload|upgrade)
       COMPREPLY=( $(compgen -G "docker-compose*.yml" -- "$cur") \
                   $(compgen -G "docker-compose*.yaml" -- "$cur") \
                   $(compgen -G "compose*.yml" -- "$cur") \
                   $(compgen -G "compose*.yaml" -- "$cur") )
+      ;;
+    prune)
+      COMPREPLY=( $(compgen -W "containers images volumes all" -- "$cur") )
       ;;
   esac
 }
@@ -72,3 +82,4 @@ complete -F _dutil dutil
 EOF
 
 echo "dutil installed! Run it with: $BIN_NAME"
+echo "thanks for using my utility!

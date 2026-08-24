@@ -93,6 +93,35 @@ func TestPruneArgs(t *testing.T) {
 	}
 }
 
+func TestInspectFormat(t *testing.T) {
+	tests := []struct {
+		key    string
+		wantOK bool
+	}{
+		{"ports", true},
+		{"volumes", true},
+		{"mounts", true},
+		{"env", true},
+		{"ip", true},
+		{"image", true},
+		{"status", true},
+		{"state", true},
+		{"bogus", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.key, func(t *testing.T) {
+			gotFormat, gotOK := inspectFormat(tt.key)
+			if gotOK != tt.wantOK {
+				t.Fatalf("inspectFormat(%q) ok = %v, want %v", tt.key, gotOK, tt.wantOK)
+			}
+			if tt.wantOK && gotFormat == "" {
+				t.Errorf("inspectFormat(%q) returned an empty format", tt.key)
+			}
+		})
+	}
+}
+
 // captureStderr runs f and returns whatever it wrote to os.Stderr.
 func captureStderr(t *testing.T, f func()) string {
 	t.Helper()
@@ -167,6 +196,20 @@ func TestPruneUnknownType(t *testing.T) {
 	}
 }
 
+func TestInspectNoContainer(t *testing.T) {
+	out := captureStderr(t, func() { inspect("", "env") })
+	if !strings.Contains(out, "no container name") {
+		t.Errorf("inspect(\"\", \"env\") stderr = %q, want it to mention a missing container name", out)
+	}
+}
+
+func TestInspectUnknownKey(t *testing.T) {
+	out := captureStderr(t, func() { inspect("web", "bogus") })
+	if !strings.Contains(out, "unknown inspect key: bogus") {
+		t.Errorf("inspect(\"web\", \"bogus\") stderr = %q, want it to mention the unknown key", out)
+	}
+}
+
 // TestUsageListsEveryCommand guards against usage() drifting out of sync
 // with the command switch in main(): every case there (besides -v/--version,
 // which "version" already covers, and the sh/bash shell aliases) must have
@@ -175,7 +218,7 @@ func TestUsageListsEveryCommand(t *testing.T) {
 	out := captureStdout(t, usage)
 
 	commands := []string{
-		"build", "cmd", "down", "log", "net", "ps", "prune",
+		"build", "cmd", "down", "inspect", "log", "net", "ps", "prune",
 		"pull", "rebuild", "reload", "shell", "up", "upd", "upgrade", "version",
 	}
 	for _, cmd := range commands {
