@@ -146,7 +146,7 @@ func inspect(container, key string) {
 	format, ok := inspectFormat(key)
 	if !ok {
 		fmt.Fprintf(os.Stderr, "unknown inspect key: %s\n", key)
-		fmt.Fprintf(os.Stderr, "available inspection keys: ports|volumes|mounts|env|ip|image|status|state%s\n")
+		fmt.Fprintf(os.Stderr, "available inspection keys: ports|volumes|mounts|env|ip|image|status|state\n")
 		return
 	}
 	run("docker", "inspect", "--format", format, container)
