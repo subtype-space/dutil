@@ -22,19 +22,23 @@ func main() {
 	if len(os.Args) > 2 {
 		arg = os.Args[2]
 	}
+	extra := []string{}
+	if len(os.Args) > 3 {
+		extra = os.Args[3:]
+	}
 
 	switch cmd {
 	case "-v", "--version", "version":
 		fmt.Println(Version)
 		return
 	case "build":
-		build(arg, os.Args[3:]...)
+		build(arg, extra...)
 	case "cmd", "command":
-		command(arg, os.Args[3:]...)
+		command(arg, extra...)
 	case "down":
-		runCompose(arg, "down", os.Args[3:]...)
+		runCompose(arg, "down", extra...)
 	case "log", "logs":
-		log(arg, os.Args[3:]...)
+		log(arg, extra...)
 	case "inspect":
 		key := ""
 		if len(os.Args) > 3 {
@@ -48,7 +52,7 @@ func main() {
 	case "prune":
 		prune(arg)
 	case "pull":
-		pull(arg, os.Args[3:]...)
+		pull(arg, extra...)
 	case "rebuild":
 		rebuild(arg)
 	case "reload":
@@ -56,9 +60,9 @@ func main() {
 	case "shell", "sh", "bash":
 		shell(arg)
 	case "up":
-		runCompose(arg, "up", os.Args[3:]...)
+		runCompose(arg, "up", extra...)
 	case "upd":
-		runCompose(arg, "upd", os.Args[3:]...)
+		runCompose(arg, "upd", extra...)
 	case "upgrade":
 		upgrade(arg)
 	default:
