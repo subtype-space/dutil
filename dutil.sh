@@ -92,7 +92,7 @@ function dutil() {
 
     log|logs)
       [[ -n "$arg" ]] || { error "No container specified"; return 1; }
-      docker logs -f "${extra[@]}" "$arg"
+      docker logs -f "${extra[@]}" "$arg" 2>&1
       ;;
 
     inspect)

@@ -157,6 +157,8 @@ func log(container string, extra ...string) {
 		fmt.Fprintf(os.Stderr, "no container name\n")
 		return
 	}
+	// be script friendly, send both stdout and stderr to stdout in case someone wants to pipe it or something
+	os.Stderr = os.Stdout
 	args := append([]string{"logs", "-f"}, extra...)
 	args = append(args, container)
 	run("docker", args...)
