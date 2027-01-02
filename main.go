@@ -1,9 +1,16 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
 )
 
 // gets set by the CI process, otherwise defaults to 'dev'
@@ -57,6 +64,14 @@ func main() {
 		rebuild(arg)
 	case "reload":
 		reload(arg)
+	case "self-update":
+		if err := selfUpdate(); err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			if errors.Is(err, os.ErrPermission) {
+				fmt.Fprintf(os.Stderr, "try running with sudo\n")
+			}
+			os.Exit(1)
+		}
 	case "shell", "sh", "bash":
 		shell(arg)
 	case "up":
@@ -106,6 +121,108 @@ func run(name string, args ...string) {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+// ============================================================
+// self update section
+func selfUpdate() error {
+	tag, err := getLatestRelease()
+	if err != nil {
+		return fmt.Errorf("unable to check for latest release: %w", err)
+	}
+	if tag == Version {
+		fmt.Fprintf(os.Stdout, "Already running the latest version: %s\n", Version)
+		return nil
+	}
+
+	fmt.Fprintf(os.Stdout, "Updating dutil from %s to %s...\n", Version, tag)
+	url := fmt.Sprintf("https://github.com/subtype-space/dutil/releases/download/%s", tag)
+	// get system architecture
+	goos := runtime.GOOS
+	goarch := runtime.GOARCH
+	assetName := fmt.Sprintf("dutil-%s-%s", goos, goarch)
+	fullURL := fmt.Sprintf("%s/%s", url, assetName)
+
+	client := &http.Client{
+		Timeout: 2 * time.Minute,
+	}
+	resp, err := client.Get(fullURL)
+	if err != nil {
+		return fmt.Errorf("unable to download latest release: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to download latest release: %s", resp.Status)
+	}
+
+	// get path of current installation release
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("unable to get current executable path: %w", err)
+	}
+	exe, err = filepath.EvalSymlinks(exe)
+	if err != nil {
+		return fmt.Errorf("unable to evaluate symlinks for executable path: %w", err)
+	}
+
+	out, err := os.CreateTemp(filepath.Dir(exe), "dutil-update-*")
+	if err != nil {
+		return fmt.Errorf("unable to create temporary file: %w", err)
+	}
+	// does nothing after a successful rename, the temp file is gone by then
+	defer os.Remove(out.Name())
+	defer out.Close()
+
+	_, err = io.Copy(out, resp.Body)
+	if err != nil {
+		return fmt.Errorf("unable to write to temporary file: %w", err)
+	}
+
+	err = os.Chmod(out.Name(), 0755)
+	if err != nil {
+		return fmt.Errorf("unable to set executable permission: %w", err)
+	}
+
+	err = os.Rename(out.Name(), exe)
+	if err != nil {
+		return fmt.Errorf("unable to replace current binary: %w", err)
+	}
+
+	fmt.Fprintf(os.Stdout, "Successfully updated dutil to version %s\n", tag)
+	return nil
+}
+
+func getLatestRelease() (string, error) {
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+
+	url := fmt.Sprintf("https://github.com/subtype-space/dutil/releases/latest")
+	resp, err := client.Get(url)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusFound {
+		return "", fmt.Errorf("unexpected status code: %d", resp.StatusCode)
+	}
+
+	location := resp.Header.Get("Location")
+	if location == "" {
+		return "", fmt.Errorf("no Location header in response")
+	}
+
+	parts := strings.Split(location, "/")
+	if len(parts) == 0 {
+		return "", fmt.Errorf("invalid Location header: %s", location)
+	}
+
+	return parts[len(parts)-1], nil
 }
 
 //============================================================
@@ -299,6 +416,7 @@ commands:
   pull [optional:file] [flags]	docker compose pull
   rebuild [optional:file]    	docker compose build, down, up -d
   reload [optional:file]     	docker compose down, up -d
+  self-update	   				download and replace dutil with the latest release. Replaces dev builds!
   shell <name>      			open a shell in a container (/bin/bash with /bin/sh fallback)
   up [optional:file] [flags]  	docker compose up (attached)
   upd [optional:file] [flags] 	docker compose up -d (detached)
