@@ -48,7 +48,7 @@ _dutil() {
   local cur
   cur="${COMP_WORDS[COMP_CWORD]}"
 
-  local cmds="build cmd command down inspect log logs net network networks prune ps psg pull rebuild reload shell up upd upgrade version"
+  local cmds="build cmd command down inspect log logs net network networks prune ps psg pull rebuild reload self-update shell up upd upgrade version"
 
   if [[ $COMP_CWORD -eq 1 ]]; then
     COMPREPLY=( $(compgen -W "$cmds" -- "$cur") )

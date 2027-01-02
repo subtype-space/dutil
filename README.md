@@ -25,6 +25,7 @@ Detects your OS and architecture and installs the appropriate binary to `/usr/lo
 | `pull [file] [flags]` | `docker compose pull` |
 | `rebuild [file]` | Build, down, up -d |
 | `reload [file]` | Down, up -d |
+| `self-update` | Runs the self updater. Will replace a local dev build |
 | `shell <name>` | Open a shell in a container (`/bin/bash` with `/bin/sh` fallback) |
 | `up [file] [flags]` | `docker compose up` (attached) |
 | `upd [file] [flags]` | `docker compose up -d` (detached) |
